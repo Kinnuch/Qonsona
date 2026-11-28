@@ -1,11 +1,25 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 
-// Read AXSelectedText only on the focused element or one of its ancestors.
+// Read only the selection exposed by the focused element or one of its ancestors.
 static id attribute(AXUIElementRef element, CFStringRef name) {
     CFTypeRef value = NULL;
     if (AXUIElementCopyAttributeValue(element, name, &value) != kAXErrorSuccess) return nil;
     return CFBridgingRelease(value);
+}
+
+static NSString *selectedText(AXUIElementRef element) {
+    id text = attribute(element, kAXSelectedTextAttribute);
+    if ([text isKindOfClass:[NSString class]] && [text length]) return text;
+
+    // Safari and Chromium can expose a web page selection as text markers.
+    id range = attribute(element, CFSTR("AXSelectedTextMarkerRange"));
+    if (!range) return nil;
+    CFTypeRef value = NULL;
+    if (AXUIElementCopyParameterizedAttributeValue(element, CFSTR("AXStringForTextMarkerRange"),
+            (__bridge CFTypeRef)range, &value) != kAXErrorSuccess) return nil;
+    id result = CFBridgingRelease(value);
+    return [result isKindOfClass:[NSString class]] ? result : nil;
 }
 
 int main(void) {
@@ -25,8 +39,8 @@ int main(void) {
         for (unsigned depth = 0; element && depth < 24; depth++) {
             AXUIElementRef ref = (__bridge AXUIElementRef)element;
             if ([attribute(ref, kAXSubroleAttribute) isEqual:@"AXSecureTextField"]) break;
-            NSString *selection = attribute(ref, kAXSelectedTextAttribute);
-            if ([selection isKindOfClass:[NSString class]] && selection.length > 0) {
+            NSString *selection = selectedText(ref);
+            if (selection.length > 0) {
                 if (selection.length <= 256 &&
                     NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid &&
                     [focused isEqual:attribute(appRef, kAXFocusedUIElementAttribute)]) {
