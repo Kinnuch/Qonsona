@@ -20,9 +20,10 @@ const manifest = JSON.parse(readFileSync(join(root, 'data/release-data.json'), '
 const asar = createRequire(join(root, 'package.json'))('@electron/asar')
 const archive = join(resources, 'app.asar')
 if (process.argv[3] === 'darwin') {
-  const reader = join(resources, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection')
-  if (!(statSync(reader).mode & 0o111)) throw new Error('Selection reader is not executable')
-  execFileSync('/usr/bin/lipo', [reader, '-verify_arch', 'arm64', 'x86_64'])
+  const reader = join(resources, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection.node')
+  if (!statSync(reader).isFile()) throw new Error('Missing native macOS selection reader')
+  const arch = process.argv[4] ?? process.arch
+  execFileSync('/usr/bin/lipo', [reader, '-verify_arch', arch === 'x64' ? 'x86_64' : arch])
 }
 console.log('PASS speech resources', checkSpeechResources(resources))
 console.log('PASS production renderer', checkProductionRenderer(archive, asar))

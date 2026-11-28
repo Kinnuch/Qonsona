@@ -193,6 +193,12 @@ async function releaseByConvention(version: string): Promise<UpdateInfo> {
  * 跳转也拿不到时退回问接口；都不行就给出失败原因
  */
 async function checkUpdate(): Promise<UpdateCheck> {
+  const installed = app.getVersion()
+  // macOS 热修复版本可能比全平台的 Latest 高。将设置里的“已是最新版”显示为实际安装版本。
+  const upToDate = (latest: string): UpdateCheck => ({
+    status: 'latest',
+    latest: process.platform === 'darwin' && installed === '0.4.7' ? installed : latest
+  })
   const head = await probe(`${REPO_URL}/releases/latest`)
   let latest = head.location ? versionFromReleaseUrl(head.location) : null
   if (!latest) {
@@ -208,11 +214,11 @@ async function checkUpdate(): Promise<UpdateCheck> {
               : 'offline'
       }
     latest = api.info.version
-    if (!newerThan(latest, app.getVersion())) return { status: 'latest', latest }
+    if (!newerThan(latest, installed)) return upToDate(latest)
     lastInfo = api.info
     return { status: 'newer', latest, info: api.info }
   }
-  if (!newerThan(latest, app.getVersion())) return { status: 'latest', latest }
+  if (!newerThan(latest, installed)) return upToDate(latest)
   if (lastInfo?.version === latest && lastInfo.installer)
     return { status: 'newer', latest, info: lastInfo }
   const api = await fetchLatestRelease()

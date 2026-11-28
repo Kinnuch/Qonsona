@@ -159,7 +159,15 @@ export class Service {
     method,
     path,
     body = {},
-    { token, ip = 'local', app = 'qonsona', clientVersion, paymentProtocol, query = {} } = {}
+    {
+      token,
+      ip = 'local',
+      app = 'qonsona',
+      clientVersion,
+      platform,
+      paymentProtocol,
+      query = {}
+    } = {}
   ) {
     const now = this.now()
     this.store.rate(`ip:${hash(ip)}`, now, 120)
@@ -176,11 +184,11 @@ export class Service {
       }
     if (method === 'GET' && path === '/v1/client-policy') {
       if (Object.keys(query).some((key) => key !== 'app')) fail('INVALID_FIELDS')
-      return this.clientPolicy.get(query.app ?? app)
+      return this.clientPolicy.get(query.app ?? app, platform)
     }
     if (path.startsWith('/v1/admin/')) return this.adminRoute(method, path, body, token, now)
     if (method === 'POST' && path === '/v1/auth/register') {
-      await this.clientPolicy.require(app, clientVersion)
+      await this.clientPolicy.require(app, clientVersion, platform)
       shape(body, ['username', 'password', 'nickname'], ['username', 'password'])
       const name = username(body.username),
         secret = password(body.password),
@@ -191,7 +199,7 @@ export class Service {
       return this.session(user, app, now)
     }
     if (method === 'POST' && path === '/v1/auth/login') {
-      await this.clientPolicy.require(app, clientVersion)
+      await this.clientPolicy.require(app, clientVersion, platform)
       shape(body, ['username', 'password'], ['username', 'password'])
       const name = username(body.username),
         secret = password(body.password)
@@ -220,7 +228,7 @@ export class Service {
     if (app === 'qonlang' && !['/v1/auth/me'].includes(path) && !qonlangSupport)
       fail('CLIENT_ROUTE_UNAVAILABLE', 403)
     if (qonlangSupport && app !== 'qonlang') fail('CLIENT_ROUTE_UNAVAILABLE', 403)
-    await this.clientPolicy.require(app, clientVersion)
+    await this.clientPolicy.require(app, clientVersion, platform)
     if (qonlangSupport) {
       if (method === 'GET' && path === '/v1/qonlang/support')
         return {

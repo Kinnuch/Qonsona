@@ -23,7 +23,7 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,.editorconfig,CHANGELOG.md,README.md,dev.cmd}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
-  - out/main/qonsona-selection
+  - out/main/qonsona-selection.node
   - resources/**
   # Loader, common API, native binding and sibling DLL/dylib stay together.
   - '**/node_modules/onnxruntime-node/**'

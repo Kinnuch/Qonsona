@@ -7,7 +7,7 @@ name: Release installers
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v0.4.7'] # v0.4.7 is the macOS fix built by macos-hotfix.yml.
   workflow_dispatch:
 
 permissions:
@@ -97,20 +97,7 @@ jobs:
           cat dist/latest.yml
       - name: Check package (macOS)
         if: runner.os == 'macOS'
-        run: |
-          for app in dist/mac/Qonsona.app dist/mac-arm64/Qonsona.app; do
-            echo "== $app"
-            arch=x64
-            if [[ "$app" == *mac-arm64* ]]; then arch=arm64; fi
-            node scripts/release/check-package.mjs "$app/Contents/Resources" darwin "$arch"
-            plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
-            plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
-          done
-          # Both DMGs receive binary/layout checks; only the host architecture is executed.
-          # This gate does not claim x64 execution on an arm64 host without Rosetta.
-          if [[ "$(uname -m)" == arm64 ]]; then app=dist/mac-arm64/Qonsona.app; arch=arm64;
-          else app=dist/mac/Qonsona.app; arch=x64; fi
-          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Qonsona" scripts/runtime-neural-check.mjs "$app/Contents/Resources/app.asar" "$arch"
+        run: bash scripts/release/check-macos.sh
       - name: Check package (Linux)
         if: runner.os == 'Linux'
         run: |

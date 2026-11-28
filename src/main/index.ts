@@ -44,7 +44,7 @@ import {
   secureRendererContents,
   trustedRendererUrl
 } from './renderer-security'
-import { SelectionShortcut, readSelectedText } from './selection-shortcut'
+import { SelectionReadError, SelectionShortcut, readSelectedText } from './selection-shortcut'
 import { AUDIO_EXT as MEDIA_AUDIO, SUBTITLE_EXT, VIDEO_EXT, type MediaPatch } from '../shared/media'
 import { analysisLevel, cleanAozora, type ArticleInput, type NhkStatus } from '../shared/articles'
 import type { JaAnalysis } from '../shared/ja/reader'
@@ -259,6 +259,7 @@ function deliverSelection(): void {
   const query = pendingSelection
   pendingSelection = ''
   if (win.isMinimized()) win.restore()
+  if (process.platform === 'darwin') app.focus({ steal: true })
   win.show()
   win.focus()
   win.webContents.send('dictionary:selection', query)
@@ -267,12 +268,12 @@ function deliverSelection(): void {
 const selectionShortcut = new SelectionShortcut(
   globalShortcut,
   async () => {
-    if (mainWindow?.isFocused()) return ''
+    if (process.platform !== 'darwin' && mainWindow?.isFocused()) return ''
     if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(true))
-      return ''
+      throw new SelectionReadError('permission')
     const helper = app.isPackaged
-      ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection')
-      : join(__dirname, 'qonsona-selection')
+      ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection.node')
+      : join(__dirname, 'qonsona-selection.node')
     return readSelectedText(process.platform, helper, () => clipboard.readText('selection'))
   },
   (query) => {
@@ -471,6 +472,7 @@ ipcMain.handle('dictionary:selectionReady', () => {
 
 ipcMain.handle('dictionary:shortcutStatus', () => ({
   registered: selectionShortcut.registered,
+  lastResult: selectionShortcut.lastResult,
   access: process.platform !== 'darwin' || systemPreferences.isTrustedAccessibilityClient(false)
 }))
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.7 · 2026-11-28
+
+This release provides macOS installers for Apple silicon and Intel. Windows and Linux continue to use 0.4.6.
+
+- Fix cases where ⌘B appeared to do nothing after granting Accessibility permission. Qonsona now reads the selection in the application process, supports native text selections and browser text ranges, and retries when a web accessibility tree is starting.
+- Settings shows shortcut registration, permission and the last lookup outcome. After installing, fully quit the previous copy and launch the new app from Applications. Select a word in TextEdit and press ⌘B to check it.
+
 ## 0.4.6 · 2026-11-28
 
 - Select a word on a web page and press Ctrl+B (⌘B on macOS) to look it up in the active language. The shortcut is enabled by default and can be turned off in Settings.

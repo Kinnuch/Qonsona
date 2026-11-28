@@ -44,7 +44,12 @@ const snapshot: CollectionSnapshot = {
   shop: [],
   drawRules: {}
 }
-async function fixture(packaged = false, testMode = true, version = '0.4.0') {
+async function fixture(
+  packaged = false,
+  testMode = true,
+  version = '0.4.0',
+  platform?: NodeJS.Platform
+) {
   const directory = await fs.mkdtemp(join(tmpdir(), 'qon-account-gateway-'))
   dirs.push(directory)
   let identity: Parameters<ConstructorParameters<typeof AccountClient>[0]['writeIdentity']>[0] =
@@ -54,6 +59,7 @@ async function fixture(packaged = false, testMode = true, version = '0.4.0') {
     method: string
     authorization?: string | null
     version?: string | null
+    platform?: string | null
     body?: string | null
     redirect?: string
   }[] = []
@@ -75,6 +81,7 @@ async function fixture(packaged = false, testMode = true, version = '0.4.0') {
       method: init?.method ?? 'GET',
       authorization: new Headers(init?.headers).get('Authorization'),
       version: new Headers(init?.headers).get('X-Qon-Version'),
+      platform: new Headers(init?.headers).get('X-Qon-Platform'),
       body: init?.body as string | null,
       redirect: init?.redirect
     })
@@ -147,6 +154,7 @@ async function fixture(packaged = false, testMode = true, version = '0.4.0') {
   })
   const options = {
     version,
+    platform,
     clock: () => elapsed,
     directory,
     packaged,
@@ -588,6 +596,64 @@ describe('latest-version account admission', () => {
     const session = await f.client.session()
     expect(session.version?.status).toBe('current')
     expect(session.server.online).toBe(true)
+  })
+  const macPolicy = {
+    app: 'qonsona',
+    mode: 'exact-latest',
+    source: 'github-macos-release',
+    currentVersion: '0.4.7',
+    releaseUrl: 'https://github.com/Kinnuch/Qonsona/releases/tag/v0.4.7',
+    checkedAt: 1,
+    serverTime: 1,
+    validUntil: 120001
+  }
+  it('accepts the verified Mac hotfix and identifies the real platform and version on every call', async () => {
+    const f = await fixture(true, false, '0.4.7', 'darwin')
+    f.invalidPolicy(macPolicy)
+    await f.client.request('login', { username: 'learner', password: 'test-password' })
+    await f.client.request('collection', {})
+    expect(f.calls.some((call) => call.path.endsWith('/collection') && call.authorization)).toBe(
+      true
+    )
+    expect(f.calls.every((call) => call.platform === 'darwin' && call.version === '0.4.7')).toBe(
+      true
+    )
+  })
+  it.each([
+    ['win32', '0.4.7'],
+    ['linux', '0.4.6'],
+    ['darwin', '0.4.8']
+  ] as const)('releases on %s at %s use the global channel', async (platform, version) => {
+    const f = await fixture(true, false, version, platform)
+    f.invalidPolicy(macPolicy)
+    await expect(
+      f.client.request('login', { username: 'learner', password: 'test-password' })
+    ).rejects.toThrow('CLIENT_POLICY_UNAVAILABLE')
+    expect(f.calls).toHaveLength(1)
+    expect(f.calls[0].platform).toBeNull()
+  })
+  it.each([
+    { releaseUrl: 'https://github.com/another-owner/Qonsona/releases/tag/v0.4.7' },
+    {
+      currentVersion: '0.4.6',
+      releaseUrl: 'https://github.com/Kinnuch/Qonsona/releases/tag/v0.4.6'
+    },
+    { serverTime: 120002 }
+  ])('rejects invalid or stale Mac hotfix metadata before sending credentials', async (change) => {
+    const f = await fixture(true, false, '0.4.7', 'darwin')
+    f.invalidPolicy({ ...macPolicy, ...change })
+    await expect(
+      f.client.request('login', { username: 'learner', password: 'test-password' })
+    ).rejects.toThrow('CLIENT_POLICY_UNAVAILABLE')
+    expect(f.calls).toHaveLength(1)
+  })
+  it('requires the next unified release when the Mac hotfix is superseded', async () => {
+    const f = await fixture(true, false, '0.4.7', 'darwin')
+    f.latest('0.4.8')
+    await expect(
+      f.client.request('login', { username: 'learner', password: 'test-password' })
+    ).rejects.toThrow('CLIENT_UPDATE_REQUIRED: 0.4.8')
+    expect(f.calls).toHaveLength(1)
   })
   it.each([
     { ok: true },

@@ -72,6 +72,7 @@ export function createApi({
         ip,
         app: req.headers['x-qon-app'] || 'qonsona',
         clientVersion: req.headers['x-qon-version'],
+        platform: req.headers['x-qon-platform'],
         paymentProtocol: req.headers['x-qon-payment-protocol'],
         query: Object.fromEntries(url.searchParams)
       })

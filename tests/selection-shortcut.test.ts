@@ -1,7 +1,37 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SelectionShortcut, selectionQuery } from '../src/main/selection-shortcut'
+import { readMacSelection, SelectionShortcut, selectionQuery } from '../src/main/selection-shortcut'
 
 describe('global dictionary selection', () => {
+  it('distinguishes a received Mac key, missing accessibility permission, and an empty selection', async () => {
+    let trigger = (): void => {}
+    const reader = { readSelection: vi.fn() }
+    const open = vi.fn()
+    const shortcut = new SelectionShortcut(
+      {
+        register: (_key, cb) => {
+          trigger = cb
+          return true
+        },
+        unregister: () => {}
+      },
+      () => readMacSelection(reader),
+      open
+    )
+    shortcut.configure(true)
+    for (const [status, expected] of [
+      ['permission-denied', 'permission'],
+      ['unavailable', 'reader-error'],
+      ['focus-changed', 'no-selection'],
+      ['no-selection', 'no-selection'],
+      ['ok', 'found']
+    ] as const) {
+      reader.readSelection.mockResolvedValueOnce({ status, text: ' café ' })
+      trigger()
+      expect(shortcut.lastResult).toBe('received')
+      await vi.waitFor(() => expect(shortcut.lastResult).toBe(expected))
+    }
+    expect(open).toHaveBeenCalledExactlyOnceWith('café')
+  })
   it('preserves word spelling while rejecting oversized or control-filled selections', () => {
     expect(selectionQuery('  māthair\n  mhath  ')).toBe('māthair mhath')
     expect(selectionQuery(' الْقِرَاءَة ')).toBe('الْقِرَاءَة')

@@ -110,7 +110,7 @@ test('an expired success fails closed during GitHub failure and retry backoff, t
   for (const task of [policy.get(), policy.get(), policy.get()])
     await reject(task, 'CLIENT_POLICY_UNAVAILABLE', 503)
   assert.equal(calls, 2)
-  assert.equal(policy.cached, null)
+  assert.equal(policy.globalRelease.cached, null)
   now += POLICY_RETRY - 1
   await reject(policy.require('qonsona', '0.4.1'), 'CLIENT_POLICY_UNAVAILABLE', 503)
   assert.equal(calls, 2)
@@ -134,7 +134,7 @@ test('a hung injected upstream times out and aborts even if the fetch implementa
   t.mock.timers.tick(POLICY_TIMEOUT)
   await rejected
   assert.equal(signal.aborted, true)
-  assert.equal(policy.cached, null)
+  assert.equal(policy.globalRelease.cached, null)
 })
 
 test('drafts, prereleases, malformed versions, unpublished releases and wrong repository URLs cannot authorize clients', async () => {
@@ -156,7 +156,7 @@ test('drafts, prereleases, malformed versions, unpublished releases and wrong re
   for (const extra of invalid) {
     const policy = new ClientPolicy({ fetch: async () => response('0.4.0', extra) })
     await reject(policy.get(), 'CLIENT_POLICY_UNAVAILABLE', 503)
-    assert.equal(policy.cached, null)
+    assert.equal(policy.globalRelease.cached, null)
   }
 })
 

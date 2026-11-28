@@ -884,6 +884,15 @@ export default {
     selectionShortcut: '用 {key} 在词典中查找网页选词',
     selectionConflict: '系统未能注册划词快捷键。请检查键位占用或系统快捷键权限，再关开此选项重试。',
     selectionAccess: '请在 macOS「系统设置 → 隐私与安全性 → 辅助功能」中允许 Qonsona 读取选词。',
+    selectionStatus: {
+      ready: '快捷键已就绪。请在其他应用中选中一个词，再按 ⌘B。',
+      received: '已收到快捷键，正在读取选词…',
+      found: '上次按下快捷键时，已成功读取选词。',
+      'no-selection': '已收到快捷键，但未读到选中的文字。请在「文本编辑」中选中一个词再试。',
+      permission: '辅助功能权限现已开启。请重新选中一个词，再按 ⌘B。',
+      'reader-error':
+        '已收到快捷键，但读取选词失败。请在「文本编辑」中再试一次。如果仍然失败，请重新启动 Qonsona。'
+    },
     locale: '界面语言',
     theme: '明暗',
     themes: { system: '跟随系统', light: '浅色', dark: '深色' },

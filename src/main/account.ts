@@ -21,6 +21,7 @@ export function registerAccountIpc(): void {
     (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
   const client = new AccountClient({
     version: app.getVersion(),
+    platform: process.platform,
     packaged: app.isPackaged,
     testMode: process.env.QON_TEST_MODE === '1',
     base: process.env.QON_ACCOUNT_API_BASE,

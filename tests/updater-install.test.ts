@@ -2,19 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
 
 const mocked = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
+  request: vi.fn(),
   helper: vi.fn(),
   quit: vi.fn()
 }))
 vi.mock('electron', () => ({
-  app: { quit: mocked.quit },
+  app: { getVersion: () => '0.4.7', quit: mocked.quit },
   ipcMain: {
     handle: (name: string, handler: (...args: unknown[]) => Promise<unknown>) =>
       mocked.handlers.set(name, handler)
   },
-  net: {},
+  net: { request: mocked.request },
   shell: { showItemInFolder: vi.fn() }
 }))
 vi.mock('../src/main/update-handoff', () => ({ prepareWindowsInstaller: mocked.helper }))
@@ -44,6 +46,52 @@ beforeEach(async () => {
 afterEach(async () => {
   Object.defineProperty(process, 'platform', platform)
   await rm(dir, { recursive: true, force: true })
+})
+
+describe('Mac hotfix update discovery', () => {
+  it.each(['0.4.6', '0.4.8'])('checks the global latest release %s', async (latest) => {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
+    const releaseUrl = 'https://github.com/Kinnuch/Qonsona/releases/tag/v' + latest
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    const name = `Qonsona-${latest}-mac-${arch}.dmg`
+    const asset = {
+      name,
+      browser_download_url: `https://github.com/Kinnuch/Qonsona/releases/download/v${latest}/${name}`
+    }
+    mocked.request.mockImplementation(({ method }) => {
+      const req = new EventEmitter()
+      return Object.assign(req, {
+        setHeader: vi.fn(),
+        abort: vi.fn(),
+        end() {
+          if (method === 'HEAD') {
+            req.emit('redirect', 302, method, releaseUrl)
+          } else {
+            const res = Object.assign(new EventEmitter(), { statusCode: 200, headers: {} })
+            req.emit('response', res)
+            res.emit(
+              'data',
+              Buffer.from(JSON.stringify({ tag_name: 'v' + latest, assets: [asset] }))
+            )
+            res.emit('end')
+          }
+        }
+      })
+    })
+    const { registerUpdater } = await import('../src/main/updater')
+    registerUpdater(
+      () => null,
+      () => dir,
+      vi.fn()
+    )
+    const result = await mocked.handlers.get('app:checkUpdate')!()
+    if (latest === '0.4.6') {
+      expect(result).toEqual({ status: 'latest', latest: '0.4.7' })
+      expect(mocked.request).toHaveBeenCalledTimes(1)
+    } else {
+      expect(result).toMatchObject({ status: 'newer', latest, info: { installer: { name } } })
+    }
+  })
 })
 
 describe('application update handoff ordering', () => {

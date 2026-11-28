@@ -1,0 +1,75 @@
+name: macOS 0.4.7 installers
+
+on:
+  push:
+    tags: ['v0.4.7']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    permissions:
+      contents: write
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+      VITE_QON_TEST_MODE: ''
+      QON_TEST_MODE: ''
+      ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check release version
+        run: node -e 'if (require("./package.json").version !== "0.4.7") throw Error("Expected Qonsona 0.4.7")'
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Dictionary data
+        run: node scripts/release/fetch-data.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate source and service
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run server:test
+      - name: Test macOS selection cases
+        run: bash scripts/release/check-macos-selection-fixture.sh
+      - name: Build macOS installers
+        run: |
+          npx electron-vite build
+          npx electron-builder --mac --publish never
+      - name: Check packaged applications and DMGs
+        run: |
+          bash scripts/release/check-macos.sh
+          for arch in x64 arm64; do
+            hdiutil verify "dist/Qonsona-0.4.7-mac-$arch.dmg"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-0.4.7
+          path: |
+            dist/Qonsona-0.4.7-mac-x64.dmg
+            dist/Qonsona-0.4.7-mac-arm64.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - name: Attach verified DMGs to the existing release draft
+        if: github.event_name == 'push' && github.ref == 'refs/tags/v0.4.7'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.tag_name == "v0.4.7")][0] | if . == null then "missing" else (.draft | tostring) end')
+          if [[ "$draft" == missing ]]; then
+            echo "DMGs are available in the macos-0.4.7 workflow artifact."
+          elif [[ "$draft" == true ]]; then
+            gh release upload v0.4.7 dist/Qonsona-0.4.7-mac-{x64,arm64}.dmg --repo "$GITHUB_REPOSITORY"
+          else
+            echo "The release is already public; refusing to change its assets." >&2
+            exit 1
+          fi

@@ -70,6 +70,7 @@ interface Pending {
 }
 interface Options {
   version: string
+  platform?: NodeJS.Platform
   clock?: () => number
   base?: string
   packaged: boolean
@@ -351,6 +352,7 @@ export function accountBase(packaged: boolean, configured?: string): string {
 
 export class AccountClient {
   readonly base: string
+  readonly #macHotfix: boolean
   #identity: Identity | null = null
   #loaded = false
   #queue: Promise<unknown> = Promise.resolve()
@@ -361,6 +363,7 @@ export class AccountClient {
   #serverError = ''
   constructor(private readonly options: Options) {
     this.base = accountBase(options.packaged, options.base)
+    this.#macHotfix = options.platform === 'darwin' && options.version === '0.4.7'
     this.#version = { status: 'unavailable', installedVersion: options.version }
     if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(options.version))
       throw new Error('INVALID_CLIENT_VERSION')
@@ -375,10 +378,14 @@ export class AccountClient {
     try {
       const data = await this.#http('GET', '/client-policy?app=qonsona')
       const version = data.currentVersion
+      const macRelease =
+        this.#macHotfix &&
+        data.source === 'github-macos-release' &&
+        version === this.options.version
       if (
         data.app !== 'qonsona' ||
         data.mode !== 'exact-latest' ||
-        data.source !== 'github-latest' ||
+        (data.source !== 'github-latest' && !macRelease) ||
         typeof version !== 'string' ||
         !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) ||
         data.releaseUrl !== `https://github.com/Kinnuch/Qonsona/releases/tag/v${version}` ||
@@ -446,6 +453,7 @@ export class AccountClient {
       'X-Qon-Version': this.options.version,
       'X-Qon-Payment-Protocol': 'yungouos-wechat-v2'
     }
+    if (this.#macHotfix) headers['X-Qon-Platform'] = 'darwin'
     const publicRequest =
       path === '/health' ||
       path.startsWith('/client-policy') ||

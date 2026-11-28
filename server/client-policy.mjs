@@ -8,10 +8,33 @@ const MAX_RELEASE_BYTES = 512000
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
 const REPO = 'Kinnuch/Qonsona'
 const ENDPOINT = `https://api.github.com/repos/${REPO}/releases/latest`
+const MAC_BASE = '0.4.6'
+const MAC_VERSION = '0.4.7'
+const MAC_TAG_TTL = 10 * 60 * 1000
+const MAC_ENDPOINT = `https://api.github.com/repos/${REPO}/releases/tags/v${MAC_VERSION}`
+const freshCache = () => ({ cached: null, pending: null, retryAt: 0, failures: 0 })
 
-async function releaseJson(response) {
+function macInstallersPublished(release) {
+  if (!Array.isArray(release.assets) || release.assets.length !== 2) return false
+  return ['x64', 'arm64'].every((arch) => {
+    const name = `Qonsona-${MAC_VERSION}-mac-${arch}.dmg`
+    return release.assets.some(
+      (asset) =>
+        asset?.name === name &&
+        asset.state === 'uploaded' &&
+        Number.isSafeInteger(asset.size) &&
+        asset.size > 0 &&
+        typeof asset.digest === 'string' &&
+        /^sha256:[a-f0-9]{64}$/.test(asset.digest) &&
+        asset.browser_download_url ===
+          `https://github.com/${REPO}/releases/download/v${MAC_VERSION}/${name}`
+    )
+  })
+}
+
+async function releaseJson(response, endpoint) {
   if (response.status !== 200 || response.redirected) throw new Error('Release unavailable')
-  if (response.url && response.url !== ENDPOINT) throw new Error('Unexpected release origin')
+  if (response.url && response.url !== endpoint) throw new Error('Unexpected release origin')
   const declared = response.headers?.get('content-length')
   if (declared && (!/^\d+$/.test(declared) || Number(declared) > MAX_RELEASE_BYTES))
     throw new Error('Release metadata too large')
@@ -50,6 +73,8 @@ async function releaseJson(response) {
     release.html_url !== `https://github.com/${REPO}/releases/tag/${tag}`
   )
     throw new Error('Invalid formal release metadata')
+  if (endpoint === MAC_ENDPOINT && (version !== MAC_VERSION || !macInstallersPublished(release)))
+    throw new Error('Mac release or installers unavailable')
   return { version, releaseUrl: release.html_url }
 }
 
@@ -58,15 +83,13 @@ export class ClientPolicy {
   constructor({ now = Date.now, fetch = globalThis.fetch, env = process.env } = {}) {
     this.now = now
     this.fetch = fetch
-    this.cached = null
-    this.pending = null
-    this.retryAt = 0
-    this.failures = 0
+    this.globalRelease = freshCache()
+    this.macRelease = freshCache()
     this.override = env.NODE_ENV !== 'production' ? env.QON_TEST_CLIENT_VERSION : null
     if (this.override && !VERSION.test(this.override))
       throw new Error('Invalid QON_TEST_CLIENT_VERSION')
   }
-  async get(app = 'qonsona') {
+  async get(app = 'qonsona', platform) {
     if (!['qonsona', 'qonlang'].includes(app)) fail('INVALID_APP')
     const now = this.now()
     if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(now + POLICY_TTL))
@@ -93,15 +116,27 @@ export class ClientPolicy {
         validUntil: now + POLICY_TTL,
         releaseUrl: `https://github.com/${REPO}/releases/tag/v${this.override}`
       })
-    if (this.cached && now >= this.cached.checkedAt && now < this.cached.validUntil)
-      return this.view(this.cached)
-    if (this.pending) return this.view(await this.pending)
-    if (now < this.retryAt) fail('CLIENT_POLICY_UNAVAILABLE', 503)
-    this.pending = this.refresh()
+    const global = await this.getRelease(this.globalRelease, ENDPOINT)
+    if (platform !== 'darwin' || global.currentVersion !== MAC_BASE) return global
+    const mac = await this.getRelease(this.macRelease, MAC_ENDPOINT)
+    // Both the global baseline and the independently published Mac release must still be fresh.
+    return this.view({
+      ...mac,
+      checkedAt: Math.max(global.checkedAt, mac.checkedAt),
+      validUntil: Math.min(global.validUntil, mac.validUntil)
+    })
+  }
+  async getRelease(cache, endpoint) {
+    const now = this.now()
+    if (cache.cached && now >= cache.cached.checkedAt && now < cache.cached.validUntil)
+      return this.view(cache.cached)
+    if (cache.pending) return this.view(await cache.pending)
+    if (now < cache.retryAt) fail('CLIENT_POLICY_UNAVAILABLE', 503)
+    cache.pending = this.refresh(cache, endpoint)
     try {
-      return this.view(await this.pending)
+      return this.view(await cache.pending)
     } finally {
-      this.pending = null
+      cache.pending = null
     }
   }
   view(policy) {
@@ -114,7 +149,7 @@ export class ClientPolicy {
       fail('CLIENT_POLICY_UNAVAILABLE', 503)
     return Object.freeze({ ...policy, serverTime })
   }
-  async refresh() {
+  async refresh(cache, endpoint) {
     const controller = new AbortController()
     let timer
     try {
@@ -127,7 +162,7 @@ export class ClientPolicy {
       const metadata = await Promise.race([
         Promise.resolve()
           .then(() =>
-            this.fetch(ENDPOINT, {
+            this.fetch(endpoint, {
               redirect: 'error',
               signal: controller.signal,
               headers: {
@@ -137,38 +172,39 @@ export class ClientPolicy {
               }
             })
           )
-          .then(releaseJson),
+          .then((response) => releaseJson(response, endpoint)),
         timeout
       ])
       const checkedAt = this.now()
-      if (!Number.isSafeInteger(checkedAt) || !Number.isSafeInteger(checkedAt + POLICY_TTL))
+      const validUntil = checkedAt + (endpoint === MAC_ENDPOINT ? MAC_TAG_TTL : POLICY_TTL)
+      if (!Number.isSafeInteger(checkedAt) || !Number.isSafeInteger(validUntil))
         throw new Error('Invalid policy clock')
-      this.cached = Object.freeze({
+      cache.cached = Object.freeze({
         app: 'qonsona',
         mode: 'exact-latest',
         currentVersion: metadata.version,
-        source: 'github-latest',
+        source: endpoint === MAC_ENDPOINT ? 'github-macos-release' : 'github-latest',
         checkedAt,
-        validUntil: checkedAt + POLICY_TTL,
+        validUntil,
         releaseUrl: metadata.releaseUrl
       })
-      this.retryAt = 0
-      this.failures = 0
-      return this.cached
+      cache.retryAt = 0
+      cache.failures = 0
+      return cache.cached
     } catch {
       // Expired successes cannot authorize any operation while GitHub is unavailable.
-      this.cached = null
-      this.failures++
-      this.retryAt =
-        this.now() + Math.min(POLICY_TTL, POLICY_RETRY * 2 ** Math.min(this.failures - 1, 4))
+      cache.cached = null
+      cache.failures++
+      cache.retryAt =
+        this.now() + Math.min(POLICY_TTL, POLICY_RETRY * 2 ** Math.min(cache.failures - 1, 4))
       fail('CLIENT_POLICY_UNAVAILABLE', 503)
     } finally {
       clearTimeout(timer)
       controller.abort()
     }
   }
-  async require(app, clientVersion) {
-    const policy = await this.get(app)
+  async require(app, clientVersion, platform) {
+    const policy = await this.get(app, platform)
     if (policy.mode === 'exact-latest' && clientVersion !== policy.currentVersion) {
       const error = new ApiError('CLIENT_UPDATE_REQUIRED', 426)
       error.currentVersion = policy.currentVersion

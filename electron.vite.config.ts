@@ -12,21 +12,9 @@ export default defineConfig({
               name: 'mac-selection-reader',
               writeBundle(output) {
                 if (!output.dir) throw new Error('Missing main output directory')
-                execFileSync('/usr/bin/xcrun', [
-                  'clang',
-                  '-fobjc-arc',
-                  '-arch',
-                  'arm64',
-                  '-arch',
-                  'x86_64',
-                  '-mmacosx-version-min=11.0',
-                  '-framework',
-                  'AppKit',
-                  '-framework',
-                  'ApplicationServices',
-                  resolve(__dirname, 'scripts/native/selection-mac.m'),
-                  '-o',
-                  resolve(output.dir, 'qonsona-selection')
+                execFileSync(process.execPath, [
+                  resolve(__dirname, 'scripts/native/build-selection.mjs'),
+                  resolve(output.dir)
                 ])
               }
             }

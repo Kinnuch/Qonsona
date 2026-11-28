@@ -6,7 +6,7 @@
   import { ui } from '$lib/state/ui.svelte'
   import { audio } from '$lib/state/audio.svelte'
   import { t, pick, LOCALES, i18n, type LocaleCode } from '$lib/i18n/index.svelte'
-  import { platform, type AppInfo, type Prefs } from '$lib/platform'
+  import { platform, type AppInfo, type Prefs, type SelectionShortcutStatus } from '$lib/platform'
   import ENGINE from '$qon/VERSION.json'
   import type { DictSource } from '$shared/dict'
   import { LANG_CODES, type LocalizedText, type SourceRef } from '$shared/lang/types'
@@ -93,10 +93,20 @@
   }
 
   let info = $state<AppInfo | null>(null)
-  let shortcutStatus = $state<{ registered: boolean; access: boolean } | null>(null)
+  let shortcutStatus = $state<SelectionShortcutStatus | null>(null)
+  let shortcutRequest = 0
   async function refreshShortcut(): Promise<void> {
-    shortcutStatus = await platform.dictionary.shortcutStatus().catch(() => null)
+    const request = ++shortcutRequest
+    const status = await platform.dictionary.shortcutStatus().catch(() => null)
+    if (request === shortcutRequest) shortcutStatus = status
   }
+  $effect(() => {
+    if (info?.platform !== 'darwin' || !ui.prefs.selectionShortcut) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshShortcut()
+    }, 2500)
+    return () => window.clearInterval(timer)
+  })
   async function toggleShortcut(enabled: boolean): Promise<void> {
     try {
       await ui.setPrefs({ selectionShortcut: enabled })
@@ -219,6 +229,10 @@
       <p class="muted" role="status">{t('settings.selectionConflict')}</p>
     {:else if ui.prefs.selectionShortcut && shortcutStatus && !shortcutStatus.access}
       <p class="muted" role="status">{t('settings.selectionAccess')}</p>
+    {:else if ui.prefs.selectionShortcut && shortcutStatus && info?.platform === 'darwin'}
+      <p class="muted" role="status" data-selection-result={shortcutStatus.lastResult ?? 'ready'}>
+        {t('settings.selectionStatus.' + (shortcutStatus.lastResult ?? 'ready'))}
+      </p>
     {/if}
     <label class="row">
       <span>{t('settings.locale')}</span>

@@ -3,7 +3,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/macos-lookup-047']
   pull_request:
 
 jobs:
@@ -24,3 +24,21 @@ jobs:
       - run: npx vitest run
       - run: npm run server:test
       - run: npx electron-vite build
+
+  mac-selection:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - name: Build and load the macOS selection addon
+        run: |
+          node scripts/native/build-selection.mjs out/main
+          lipo out/main/qonsona-selection.node -verify_arch arm64 x86_64
+          ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron scripts/runtime-selection-check.mjs out/main/qonsona-selection.node
+      - name: Test macOS browser selection cases
+        run: bash scripts/release/check-macos-selection-fixture.sh

@@ -937,6 +937,16 @@ export default {
       'The system could not register this shortcut. Check shortcut conflicts and permissions, then switch it off and on to retry.',
     selectionAccess:
       'Allow Qonsona in macOS System Settings → Privacy & Security → Accessibility to read selected text.',
+    selectionStatus: {
+      ready: 'Ready. Select a word in another app and press ⌘B.',
+      received: 'Shortcut received. Reading the selection…',
+      found: 'The last shortcut press retrieved the selected text.',
+      'no-selection':
+        'Shortcut received. No selected text was available. Try selecting a word in TextEdit.',
+      permission: 'Accessibility access is now enabled. Select a word and press ⌘B again.',
+      'reader-error':
+        'Shortcut received. Qonsona could not read the selection. Try again in TextEdit. If the issue persists, restart Qonsona.'
+    },
     locale: 'Interface language',
     theme: 'Light or dark',
     themes: { system: 'Follow system', light: 'Light', dark: 'Dark' },

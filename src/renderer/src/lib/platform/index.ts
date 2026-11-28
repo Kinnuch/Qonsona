@@ -53,6 +53,12 @@ export interface WiktDefinition {
   word: string
 }
 
+export interface SelectionShortcutStatus {
+  registered: boolean
+  access: boolean
+  lastResult?: 'received' | 'found' | 'no-selection' | 'permission' | 'reader-error'
+}
+
 export interface Prefs {
   selectionShortcut: boolean
   locale: 'zh' | 'en'
@@ -149,8 +155,7 @@ export const platform = {
       if (window.qstudy) void invoke<void>('dictionary:selectionReady').catch(() => {})
       return remove ?? (() => {})
     },
-    shortcutStatus: () =>
-      invoke<{ registered: boolean; access: boolean }>('dictionary:shortcutStatus'),
+    shortcutStatus: () => invoke<SelectionShortcutStatus>('dictionary:shortcutStatus'),
     daily: (packId: string, date: string) =>
       invoke<DictionaryDaily>('dictionary:daily', packId, date)
   },
