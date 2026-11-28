@@ -9,9 +9,13 @@ const bridge = {
     IPC_INVOKE_CHANNELS.has(channel)
       ? ipcRenderer.invoke(channel, ...args)
       : Promise.reject(new Error('INVALID_IPC_CHANNEL')),
-  on: (channel: string, cb: (...args: unknown[]) => void): void => {
+  on: (channel: string, cb: (...args: unknown[]) => void): (() => void) => {
     if (!IPC_EVENT_CHANNELS.has(channel)) throw new Error('INVALID_IPC_CHANNEL')
-    ipcRenderer.on(channel, (_e, ...args) => cb(...args))
+    const listener = (_event: Electron.IpcRendererEvent, ...args: unknown[]): void => cb(...args)
+    ipcRenderer.on(channel, listener)
+    return () => {
+      ipcRenderer.removeListener(channel, listener)
+    }
   }
 }
 

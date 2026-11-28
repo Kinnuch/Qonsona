@@ -4,6 +4,7 @@
 import { platform, DEFAULT_PREFS, type Prefs } from '$lib/platform'
 import { i18n } from '$lib/i18n/index.svelte'
 import type { ModuleId } from '$lib/packs/types'
+import { navigation } from './navigation.svelte'
 import { serializedWrites } from './persistence'
 
 export interface Toast {
@@ -58,7 +59,12 @@ class Ui {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }
 
-  go(section: ModuleId): void {
+  checkpoint(section: ModuleId): void {
+    navigation.remember(section)
+  }
+
+  go(section: ModuleId, recordSamePage = false): void {
+    if (section !== this.section || recordSamePage) navigation.remember()
     this.section = section
   }
 

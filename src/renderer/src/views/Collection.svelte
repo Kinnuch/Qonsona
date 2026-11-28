@@ -14,6 +14,7 @@
     Check
   } from '@lucide/svelte'
   import { fly } from 'svelte/transition'
+  import { bindCollectionLocation } from '$lib/accounts/collection-location'
   import { account } from '$lib/state/account.svelte'
   import { guestCollection } from '$lib/state/guest-collection.svelte'
   import { activity } from '$lib/state/activity.svelte'
@@ -259,6 +260,26 @@
     { id: 'practice', zh: '完成一次练习', en: 'Finish a practice session' },
     { id: 'notebook', zh: '完成生词复习', en: 'Finish a notebook review' }
   ]
+  const historyOwner = (): string =>
+    JSON.stringify([account.generation, account.session?.user?.id ?? null])
+  onMount(() =>
+    bindCollectionLocation({
+      read: () => ({ owner: historyOwner(), tab, shopTier, speciesId, selected }),
+      restore: (location) => {
+        if (location.owner !== historyOwner() || (location.tab === 'support' && guest)) return
+        confirm = null
+        activePayment = null
+        loginReason = null
+        rulesOpen = false
+        tab = location.tab
+        shopTier = location.shopTier
+        speciesId = location.speciesId
+        selected = location.selected
+        if (tab === 'support') void loadOrders()
+      }
+    })
+  )
+
   onMount(() => {
     void account.ensure()
     void guestCollection.ensure()
@@ -297,6 +318,7 @@
   }
   function openFeatured(): void {
     if (!featuredCharacter) return
+    ui.checkpoint('collection')
     if (guest && slide === 0 && !guestCollection.starter) {
       tab = 'shop'
       shopTier = 'A'
@@ -539,6 +561,7 @@
       requireLogin('support')
       return
     }
+    ui.checkpoint('collection')
     tab = 'support'
     shopTier = ''
     ordersLoaded = false
@@ -643,6 +666,7 @@
               class="btn primary"
               data-guest-choose-starter
               onclick={() => {
+                ui.checkpoint('collection')
                 tab = 'shop'
                 shopTier = 'A'
               }}>{tr('挑选免费伙伴', 'Choose a free companion')}<ArrowUpRight size={15} /></button
@@ -700,6 +724,7 @@
           data-collection-tab={t.id}
           aria-current={tab === t.id ? 'page' : undefined}
           onclick={() => {
+            if (tab !== t.id || shopTier) ui.checkpoint('collection')
             tab = t.id
             confirm = null
             shopTier = ''
@@ -805,8 +830,12 @@
                           'The gallery is being updated. Refresh in a moment.'
                         )}
                   </p>
-                  <button class="btn" onclick={() => (tab = 'tasks')}
-                    >{tr('今日任务', 'Today’s tasks')}<ArrowUpRight size={15} /></button
+                  <button
+                    class="btn"
+                    onclick={() => {
+                      ui.checkpoint('collection')
+                      tab = 'tasks'
+                    }}>{tr('今日任务', 'Today’s tasks')}<ArrowUpRight size={15} /></button
                   >{/if}
               </div>
             </div>
@@ -876,6 +905,7 @@
               class="card species-card"
               data-species={group.id}
               onclick={() => {
+                ui.checkpoint('collection')
                 speciesId = group.id
                 selected = ''
               }}
@@ -914,7 +944,10 @@
               data-character={c.id}
               data-entry={c.id}
               aria-pressed={selected === c.id}
-              onclick={() => (selected = c.id)}
+              onclick={() => {
+                if (selected !== c.id) ui.checkpoint('collection')
+                selected = c.id
+              }}
               ><div class="specimen-art">
                 <CompanionSprite character={c} width={116} locked={!entry} />
               </div>
@@ -1234,7 +1267,10 @@
             <button
               class="card shop-tier"
               data-shop-tier={quality}
-              onclick={() => (shopTier = quality)}
+              onclick={() => {
+                ui.checkpoint('collection')
+                shopTier = quality
+              }}
             >
               <div class="shop-tier-art">
                 {#each available.slice(0, 3) as c (c.id)}<CompanionSprite

@@ -84,6 +84,8 @@ export interface Session {
 
 /** 生词本页上选中的词本与筛选（离开再回来还在；换语言时回到「我的生词」） */
 export interface NotebookView {
+  search: string
+  page: number
   list: string
   filter: 'all' | CardStatus
   /** 大词本默认只列前面一部分 */
@@ -94,7 +96,7 @@ class NotebookState {
   packId = $state<string | null>(null)
   nb = $state.raw<Notebook | null>(null)
   session = $state.raw<Session | null>(null)
-  view = $state<NotebookView>({ list: MINE, filter: 'all', showAll: false })
+  view = $state<NotebookView>({ list: MINE, filter: 'all', showAll: false, search: '', page: 0 })
   #timer: ReturnType<typeof setTimeout> | undefined
   #loading: Promise<void> | null = null
   #loadEpoch = 0
@@ -116,6 +118,10 @@ class NotebookState {
     }
   }
 
+  selectList(id: string): void {
+    Object.assign(this.view, { list: id, filter: 'all', showAll: false, page: 0, search: '' })
+  }
+
   /** 读这门语言的生词本（已经读好的不再读） */
   load(packId: string | null): Promise<void> {
     if (packId === this.packId && (this.nb || this.#loading))
@@ -125,7 +131,7 @@ class NotebookState {
     this.packId = packId
     this.nb = null
     this.session = null
-    this.view = { list: MINE, filter: 'all', showAll: false }
+    this.view = { list: MINE, filter: 'all', showAll: false, search: '', page: 0 }
     if (!packId) {
       this.#loading = null
       return flushed
@@ -220,7 +226,7 @@ class NotebookState {
   deleteList(id: string): void {
     if (!this.nb) return
     removeList(this.nb, id)
-    if (this.view.list === id) this.view.list = MINE
+    if (this.view.list === id) this.selectList(MINE)
     this.#changed()
   }
 

@@ -6,6 +6,7 @@
 import { platform } from '$lib/platform'
 import { t } from '$lib/i18n/index.svelte'
 import { parseSubtitles, type Cue, type MediaItem, type MediaPatch } from '$shared/media'
+import { navigation } from './navigation.svelte'
 import { ui } from './ui.svelte'
 import { serializedWrites } from './persistence'
 import { packs } from './packs.svelte'
@@ -89,7 +90,9 @@ class MediaState {
     else if (added.length) ui.toast(t('media.added', { n: added.length }))
   }
 
-  async open(id: string): Promise<void> {
+  async open(id: string, remember = true): Promise<void> {
+    if (remember && (this.view.page !== 'player' || this.view.id !== id))
+      navigation.remember('media')
     void this.flushPosition().catch(() => {})
     this.view = { page: 'player', id }
     this.primary = []

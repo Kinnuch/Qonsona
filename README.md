@@ -8,6 +8,12 @@ _A desktop language-learning app for Japanese, English, French, Korean, Spanish,
 Scottish Gaelic and the conlangs you build in [Qonlang](https://github.com/Kinnuch/Qonlang).
 Chinese and English interface. Formerly Qonlang Study._
 
+Qonsona 运行时，在网页选中单词并按 **Ctrl+B**（macOS 为 **⌘B**），即可在当前学习语言的词典中查询。可在设置中关闭此快捷键。macOS 需要允许 Qonsona 使用「隐私与安全性 → 辅助功能」。Linux 需要桌面环境提供全局快捷键和选区读取支持。
+
+生词本里的词可以直接点击。点击侧栏的「返回上一页」，即可回到刚才的词本、筛选结果和滚动位置。
+
+_With Qonsona running, select a word on a web page and press Ctrl+B (⌘B on macOS) to search the active language’s dictionary. Turn the shortcut off in Settings. macOS requires Accessibility permission, and Linux requires desktop support for global shortcuts and primary selections. Click a word in the notebook to open its entry, then use Go back in the sidebar to resume at the same place._
+
 **0.3.0**另提供默认昆雅语（Quenya，qya）与辛达语（Sindarin，sjn）学习包，
 包含 Eldamo 开放词库、来源与时期说明、原创 Neo 教学和内部 L1–L3 自测，以及离线自然语音、
 收集与阅读完成练习。覆盖及限制见[昆雅语](docs/lang/qya.md)、[辛达语](docs/lang/sjn.md)。
@@ -216,7 +222,7 @@ _Payment QR codes use qrcode-generator 2.0.4, Copyright (c) 2009 Kazuhiko Arase,
 
 程序本体不写死任何一门语言，模块显示与否只看「学习包」的能力。Electron + Svelte 5 + TypeScript（electron-vite）。
 
-`data/release-data.json` 使用 0.4.5 的版本化数据包 `qonsona-data-0.4.5.zip`，包含十一库及逐文件大小与 SHA-256 校验。
+`data/release-data.json` 使用 0.4.6 的版本化数据包 `qonsona-data-0.4.6.zip`，包含十一库及逐文件大小与 SHA-256 校验。
 开发时可下载清单指定的完整数据包；需要重建精灵语词库时，再执行 Eldamo 管线。
 
 ```sh

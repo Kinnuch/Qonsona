@@ -881,6 +881,9 @@ export default {
   settings: {
     title: '设置',
     interface: '界面',
+    selectionShortcut: '用 {key} 在词典中查找网页选词',
+    selectionConflict: '系统未能注册划词快捷键。请检查键位占用或系统快捷键权限，再关开此选项重试。',
+    selectionAccess: '请在 macOS「系统设置 → 隐私与安全性 → 辅助功能」中允许 Qonsona 读取选词。',
     locale: '界面语言',
     theme: '明暗',
     themes: { system: '跟随系统', light: '浅色', dark: '深色' },

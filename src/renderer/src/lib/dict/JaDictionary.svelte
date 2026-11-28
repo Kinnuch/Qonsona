@@ -7,6 +7,7 @@
   import { platform, type WiktDefinition } from '$lib/platform'
   import { t, i18n } from '$lib/i18n/index.svelte'
   import { dictState, type DictTab } from './state.svelte'
+  import { navigateDictionary } from './open'
   import { posLabels, tagLabel } from './jaTags'
   import { REASONS } from '$shared/ja/deinflect'
   import { hasKanji } from '$shared/ja/kana'
@@ -56,31 +57,42 @@
   })
 
   // 查词：输入停下 150 毫秒再查
-  let timer: ReturnType<typeof setTimeout> | undefined
   $effect(() => {
     const q = memo.query
     const tab = memo.tab
+    const linked = memo.linked
     if (!available) return
-    clearTimeout(timer)
-    timer = setTimeout(async () => {
+    let current = true
+    const timer = setTimeout(async () => {
       if (tab === 'words') {
         const r = await platform.ja.search(q)
-        if (memo.query !== q) return
+        if (!current || memo.query !== q) return
         result = r
         const ids = r?.hits.map((h) => String(h.id)) ?? []
-        if (!memo.selected || !ids.includes(memo.selected)) memo.selected = ids[0] ?? null
+        if (memo.selected && ids.includes(memo.selected)) return
+        // A saved homograph may fall beyond the query result limit.
+        if (linked?.query === q && memo.selected === linked.id) {
+          const exact = await platform.ja.entry(Number(linked.id))
+          if (!current || memo.selected !== linked.id || exact) return
+        }
+        if (memo.selected !== (ids[0] ?? null)) memo.inflection = false
+        memo.selected = ids[0] ?? null
       } else if (tab === 'sentences') {
-        examples = q.trim() ? await platform.ja.examples(q) : []
+        const found = q.trim() ? await platform.ja.examples(q) : []
+        if (current) examples = found
       } else if (tab === 'characters') {
         const chars = queryChars()
         if (!memo.char || !chars.includes(memo.char)) memo.char = chars[0] ?? null
       }
     }, 150)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   })
 
   $effect(() => {
     const id = memo.selected
-    memo.inflection = false
     if (!available || !id) {
       entry = null
       wikt = []
@@ -129,14 +141,12 @@
     reasons.map((r) => REASONS[r]?.[i18n.locale === 'zh' ? 'zh' : 'en'] ?? r).join(' → ')
 
   function lookup(text: string): void {
-    memo.query = text
-    memo.tab = 'words'
+    navigateDictionary(memo, { query: text, tab: 'words' })
     dictState.remember(PACK, text)
   }
 
   function openChar(ch: string): void {
-    memo.char = ch
-    memo.tab = 'characters'
+    navigateDictionary(memo, { char: ch, tab: 'characters' })
   }
 
   /** 例句里把查的词标出来 */
@@ -155,18 +165,18 @@
   }
   const L = $derived(i18n.locale)
   function onword(word: DailyWord): void {
-    lookup(word.front)
-    memo.selected = String(word.entryId ?? word.id)
+    navigateDictionary(memo, {
+      query: word.front,
+      selected: String(word.entryId ?? word.id),
+      tab: 'words'
+    })
+    dictState.remember(PACK, word.front)
   }
   function onsentence(sentence: DailySentence): void {
-    memo.query = sentence.text
-    memo.tab = 'sentences'
+    navigateDictionary(memo, { query: sentence.text, tab: 'sentences' })
   }
   function ongrammar(grammar: DailyGrammar): void {
-    memo.query = ''
-    memo.grammar = grammar.id
-    memo.grammarLevel = null
-    memo.tab = 'grammar'
+    navigateDictionary(memo, { query: '', grammar: grammar.id, grammarLevel: null, tab: 'grammar' })
   }
   function oncourse(grammar: DailyGrammar): void {
     if (grammar.lessonId) {
@@ -231,7 +241,7 @@
           aria-selected={memo.tab === tab}
           class:on={memo.tab === tab}
           data-dict-tab={tab}
-          onclick={() => (memo.tab = tab)}
+          onclick={() => navigateDictionary(memo, { tab })}
         >
           {tab === 'characters' ? t('kinds.characters.kanji') : t('dict.tabs.' + tab)}
         </button>
@@ -273,7 +283,7 @@
               class="hit"
               class:on={String(h.id) === memo.selected}
               data-hit={h.id}
-              onclick={() => (memo.selected = String(h.id))}
+              onclick={() => navigateDictionary(memo, { selected: String(h.id) })}
             >
               <span class="row">
                 <strong lang="ja">{h.head}</strong>
@@ -311,7 +321,7 @@
                   <button
                     class="link"
                     lang="ja"
-                    onclick={() => (memo.selected = String(it.entryId))}
+                    onclick={() => navigateDictionary(memo, { selected: String(it.entryId) })}
                   >
                     {it.ja}（{it.reading}）
                   </button>
@@ -333,7 +343,7 @@
               class="btn small"
               data-inflection-toggle
               aria-expanded={memo.inflection}
-              onclick={() => (memo.inflection = !memo.inflection)}
+              onclick={() => navigateDictionary(memo, { inflection: !memo.inflection })}
               >{memo.inflection ? t('dict.hideInflection') : t('dict.inflection')}</button
             >
             <span class="head-grow"></span>
@@ -425,7 +435,7 @@
               <button
                 class="link"
                 lang="ja"
-                onclick={() => (memo.selected = String(entry!.pair!.id))}
+                onclick={() => navigateDictionary(memo, { selected: String(entry!.pair!.id) })}
               >
                 {entry.pair.head}（{entry.pair.reading}）
               </button>
@@ -482,7 +492,7 @@
             <button
               class="hit char-hit"
               class:on={memo.char === ch}
-              onclick={() => (memo.char = ch)}
+              onclick={() => navigateDictionary(memo, { char: ch })}
             >
               <span class="big" lang="ja">{ch}</span>
             </button>
@@ -552,9 +562,11 @@
                       class="link"
                       lang="ja"
                       onclick={() => {
-                        memo.tab = 'words'
-                        memo.query = w.head
-                        memo.selected = String(w.id)
+                        navigateDictionary(memo, {
+                          tab: 'words',
+                          query: w.head,
+                          selected: String(w.id)
+                        })
                       }}
                     >
                       {w.head}

@@ -9,6 +9,8 @@ export interface DictMemo {
   tab: DictTab
   /** 选中的词条 id（日语是 JMdict 词条号，千语集语言是词条 id） */
   selected: string | null
+  /** Exact target of a saved card, even when the search result list is truncated. */
+  linked: { query: string; id: string } | null
   /** 「字」页签选中的字（日语是汉字，千语集语言是语素 id） */
   char: string | null
   /** 最近查过的词，新的在前 */
@@ -25,6 +27,7 @@ function newMemo(): DictMemo {
     query: '',
     tab: 'words',
     selected: null,
+    linked: null,
     char: null,
     history: [],
     grammar: null,

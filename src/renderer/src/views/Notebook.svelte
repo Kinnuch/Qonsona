@@ -4,6 +4,7 @@
   import { onMount } from 'svelte'
   import { NotebookPen, Play, Layers, Plus, Trash2, X, Check } from '@lucide/svelte'
   import { notebook } from '$lib/state/notebook.svelte'
+  import { openDictionary } from '$lib/dict/open'
   import { packs } from '$lib/state/packs.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { platform } from '$lib/platform'
@@ -28,14 +29,11 @@
 
   /** 大词本先列这么多个 */
   const PAGE = 100
-  let page = $state(0)
-  let search = $state('')
-  let previousList = $state<string | null>(null)
   const FILTERS: ('all' | CardStatus)[] = ['all', 'new', 'forgot', 'unsure', 'known']
 
   const pack = $derived(packs.active)
   const nb = $derived(notebook.nb)
-  const view = notebook.view
+  const view = $derived(notebook.view)
 
   let jlptCounts = $state<Record<number, number>>({})
   let langLists = $state.raw<LexListInfo[]>([])
@@ -66,36 +64,42 @@
     cards.filter(
       (c) =>
         (view.filter === 'all' || statusOf(c) === view.filter) &&
-        (!search.trim() ||
+        (!view.search.trim() ||
           [c.front, c.reading, ...Object.values(c.meaning)]
             .join(' ')
             .toLocaleLowerCase()
-            .includes(search.trim().toLocaleLowerCase()))
+            .includes(view.search.trim().toLocaleLowerCase()))
     )
   )
   const pages = $derived(Math.max(1, Math.ceil(filtered.length / PAGE)))
   const shown = $derived(
-    filtered.slice(Math.min(page, pages - 1) * PAGE, (Math.min(page, pages - 1) + 1) * PAGE)
+    filtered.slice(
+      Math.min(view.page, pages - 1) * PAGE,
+      (Math.min(view.page, pages - 1) + 1) * PAGE
+    )
   )
-  $effect(() => {
-    const id = list?.id ?? null
-    if (previousList !== id) {
-      previousList = id
-      page = 0
-      search = ''
-    }
-  })
 
   let newName = $state('')
   let renaming = $state<string | null>(null)
   let busy = $state<string | null>(null)
   let settingsOpen = $state(false)
 
+  function selectList(id: string): void {
+    if (view.list === id) return
+    ui.checkpoint('notebook')
+    notebook.selectList(id)
+  }
+
+  function selectPage(next: number): void {
+    if (next === view.page) return
+    ui.checkpoint('notebook')
+    view.page = next
+  }
+
   function createList(): void {
     const id = notebook.newList(newName)
     if (id) {
-      view.list = id
-      view.filter = 'all'
+      notebook.selectList(id)
       newName = ''
     }
   }
@@ -105,8 +109,7 @@
     try {
       const id = notebook.addMany(await b.load(), b.name, b.source)
       if (id) {
-        view.list = id
-        view.filter = 'all'
+        notebook.selectList(id)
       }
     } finally {
       busy = null
@@ -182,11 +185,7 @@
               class="list-item"
               class:on={list?.id === l.id}
               data-list={l.id}
-              onclick={() => {
-                view.list = l.id
-                view.filter = 'all'
-                view.showAll = false
-              }}
+              onclick={() => selectList(l.id)}
             >
               <span class="name">{notebook.listName(l.id)}</span>
               <span class="faint">{l.keys.length}</span>
@@ -218,7 +217,7 @@
                 <span class="name">{b.name}</span>
                 {#if b.count !== null}<span class="faint">{b.count}</span>{/if}
                 {#if got}
-                  <button class="btn ghost small" onclick={() => (view.list = got)}
+                  <button class="btn ghost small" onclick={() => selectList(got)}
                     ><Check size={14} />{t('notebook.addedBuiltin')}</button
                   >
                 {:else}
@@ -300,8 +299,8 @@
                   ? '搜索词语、读音、释义'
                   : 'Search words, readings and meanings'}
                 placeholder={i18n.locale === 'zh' ? '搜索当前词本…' : 'Search this list…'}
-                bind:value={search}
-                oninput={() => (page = 0)}
+                bind:value={view.search}
+                oninput={() => (view.page = 0)}
               />
               {#each FILTERS as f (f)}
                 <button
@@ -309,8 +308,10 @@
                   class:on={view.filter === f}
                   data-filter={f}
                   onclick={() => {
+                    if (view.filter === f) return
+                    ui.checkpoint('notebook')
                     view.filter = f
-                    page = 0
+                    view.page = 0
                     view.showAll = false
                   }}
                 >
@@ -331,7 +332,15 @@
                     {#each shown as c (c.key)}
                       {@const st = statusOf(c)}
                       <tr data-card-row={c.key}>
-                        <td class="front" class:data={isData} lang={pack?.bcp47}>{c.front}</td>
+                        <td class="front" class:data={isData} lang={pack?.bcp47}>
+                          <button
+                            class="word-link"
+                            data-notebook-lookup={c.key}
+                            title={t('nav.dictionary')}
+                            onclick={() => pack && openDictionary(pack.id, c.front, c.key)}
+                            >{c.front}</button
+                          >
+                        </td>
                         <td class="reading" class:data={isData}
                           >{c.reading !== c.front ? c.reading : ''}</td
                         >
@@ -355,17 +364,17 @@
                 <button
                   class="btn"
                   data-notebook-previous
-                  disabled={page === 0}
-                  onclick={() => (page = Math.max(0, page - 1))}
+                  disabled={view.page === 0}
+                  onclick={() => selectPage(Math.max(0, view.page - 1))}
                   >{i18n.locale === 'zh' ? '上一页' : 'Previous'}</button
                 ><span class="muted"
-                  >{Math.min(page, pages - 1) + 1} / {pages} · {filtered.length}
+                  >{Math.min(view.page, pages - 1) + 1} / {pages} · {filtered.length}
                   {i18n.locale === 'zh' ? '词' : 'words'}</span
                 ><button
                   class="btn"
                   data-notebook-next
-                  disabled={page >= pages - 1}
-                  onclick={() => (page = Math.min(pages - 1, page + 1))}
+                  disabled={view.page >= pages - 1}
+                  onclick={() => selectPage(Math.min(pages - 1, view.page + 1))}
                   >{i18n.locale === 'zh' ? '下一页' : 'Next'}</button
                 >
               </div>
@@ -542,6 +551,21 @@
   }
   .data {
     font-family: var(--font-data);
+  }
+  .word-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: start;
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 0.17em;
+    cursor: pointer;
+  }
+  .word-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .reading {
     color: var(--text-2);

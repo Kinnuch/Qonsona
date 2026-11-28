@@ -93,11 +93,24 @@
   }
 
   let info = $state<AppInfo | null>(null)
+  let shortcutStatus = $state<{ registered: boolean; access: boolean } | null>(null)
+  async function refreshShortcut(): Promise<void> {
+    shortcutStatus = await platform.dictionary.shortcutStatus().catch(() => null)
+  }
+  async function toggleShortcut(enabled: boolean): Promise<void> {
+    try {
+      await ui.setPrefs({ selectionShortcut: enabled })
+    } catch (error) {
+      ui.toast(String(error), 'error')
+    }
+    await refreshShortcut()
+  }
   let sources = $state<DictSource[]>([])
   /** 框架里各语言的词典来源（装了数据的才列） */
   let langSources = $state<{ code: string; name: LocalizedText; sources: SourceRef[] }[]>([])
   onMount(async () => {
     info = await platform.info()
+    await refreshShortcut()
     sources = await platform.ja.sources()
     const have = (await platform.lang.status(LANG_CODES).catch(() => [])).filter((s) => s.available)
     langSources = (
@@ -181,12 +194,32 @@
   )
 </script>
 
+<svelte:window onfocus={refreshShortcut} />
+
 <div class="page">
   <header class="page-head"><h1>{t('settings.title')}</h1></header>
 
   <AccountPanel />
   <section class="card group">
     <h3>{t('settings.interface')}</h3>
+    <label class="row">
+      <span
+        >{t('settings.selectionShortcut', {
+          key: info?.platform === 'darwin' ? '⌘ B' : 'Ctrl+B'
+        })}</span
+      >
+      <input
+        type="checkbox"
+        data-setting="selectionShortcut"
+        checked={ui.prefs.selectionShortcut}
+        onchange={(e) => toggleShortcut(e.currentTarget.checked)}
+      />
+    </label>
+    {#if ui.prefs.selectionShortcut && shortcutStatus && !shortcutStatus.registered}
+      <p class="muted" role="status">{t('settings.selectionConflict')}</p>
+    {:else if ui.prefs.selectionShortcut && shortcutStatus && !shortcutStatus.access}
+      <p class="muted" role="status">{t('settings.selectionAccess')}</p>
+    {/if}
     <label class="row">
       <span>{t('settings.locale')}</span>
       <select

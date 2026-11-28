@@ -13,6 +13,7 @@
   import { packs } from '$lib/state/packs.svelte'
   import { t, pick, i18n } from '$lib/i18n/index.svelte'
   import { dictState, type DictTab } from './state.svelte'
+  import { navigateDictionary, openDictionary } from './open'
   import {
     firstGloss,
     posLabel,
@@ -60,14 +61,20 @@
   $effect(() => {
     if (memo.tab !== 'words') return
     const ids = hits.map((h) => h.id)
-    if (!memo.selected || !ids.includes(memo.selected)) memo.selected = ids[0] ?? null
-  })
-  $effect(() => {
-    void memo.selected
-    memo.inflection = false
+    if (memo.selected && ids.includes(memo.selected)) return
+    if (memo.linked?.query === memo.query && memo.linked.id === memo.selected && lexeme) return
+    const next = ids[0] ?? null
+    if (next !== memo.selected) {
+      memo.selected = next
+      memo.inflection = false
+    }
   })
   const dailyPool = $derived(qonDailyPool(project, language, packs.hidden, packs.levels))
-  const lexeme = $derived(project.lexemes.find((l) => l.id === memo.selected) ?? null)
+  const lexeme = $derived(
+    project.lexemes.find(
+      (l) => l.id === memo.selected && l.languageId === language.id && !packs.hidden.has(l.id)
+    ) ?? null
+  )
   const hit = $derived(hits.find((h) => h.id === memo.selected) ?? null)
 
   const morphemes = $derived(searchMorphemes(project, language.id, memo.query))
@@ -78,6 +85,13 @@
   })
   const morpheme = $derived(project.morphemes.find((m) => m.id === memo.char) ?? null)
   const sentences = $derived(searchSentences(project, language.id, memo.query, packs.hidden))
+  const linkedPhrase = $derived(
+    memo.linked?.query === memo.query && memo.selected === memo.linked.id
+      ? project.phrasebook.find(
+          (p) => p.id === memo.selected && p.languageId === language.id && !packs.hidden.has(p.id)
+        )
+      : null
+  )
 
   const glossLangs = $derived([L, ...project.settings.glossLanguages])
   const pickText = (text: LocalizedText | undefined): string => pick(text)
@@ -117,20 +131,13 @@
       (l) => l.id === id && l.languageId === language.id && !packs.hidden.has(l.id)
     )
     if (!target) return
-    memo.query = target.lemma
-    memo.tab = 'words'
-    memo.selected = id
-    dictState.remember(packId, target.lemma)
+    openDictionary(packId, target.lemma, `lexeme-${id}`)
   }
   function onword(word: DailyWord): void {
-    memo.tab = 'words'
-    memo.query = word.front
-    memo.selected = word.id
-    dictState.remember(packId, word.front)
+    openDictionary(packId, word.front, `lexeme-${word.id}`)
   }
   function onsentence(sentence: DailySentence): void {
-    memo.query = sentence.text
-    memo.tab = 'sentences'
+    navigateDictionary(memo, { query: sentence.text, tab: 'sentences' })
   }
   function ongrammar(grammar: DailyGrammar): void {
     oncourse(grammar)
@@ -169,7 +176,7 @@
           aria-selected={memo.tab === tab}
           class:on={memo.tab === tab}
           data-dict-tab={tab}
-          onclick={() => (memo.tab = tab)}
+          onclick={() => navigateDictionary(memo, { tab })}
         >
           {tab === 'characters' && features.characters
             ? t('kinds.characters.' + features.characters)
@@ -195,8 +202,7 @@
             {#each memo.history as q (q)}<button
                 class="chip"
                 onclick={() => {
-                  memo.query = q
-                  memo.tab = 'words'
+                  openDictionary(packId, q)
                 }}>{q}</button
               >{/each}
           </div>
@@ -211,7 +217,7 @@
               class="hit"
               class:on={h.id === memo.selected}
               data-hit={h.id}
-              onclick={() => (memo.selected = h.id)}
+              onclick={() => navigateDictionary(memo, { selected: h.id })}
             >
               <span class="row">
                 <strong class="data">{h.lemma}</strong>
@@ -239,7 +245,7 @@
               class="btn small"
               data-inflection-toggle
               aria-expanded={memo.inflection}
-              onclick={() => (memo.inflection = !memo.inflection)}
+              onclick={() => navigateDictionary(memo, { inflection: !memo.inflection })}
               >{memo.inflection ? t('dict.hideInflection') : t('dict.inflection')}</button
             >
             <AddToNotebook
@@ -414,7 +420,7 @@
               class="hit"
               class:on={m.id === memo.char}
               data-morpheme={m.id}
-              onclick={() => (memo.char = m.id)}
+              onclick={() => navigateDictionary(memo, { char: m.id })}
             >
               <span class="row">
                 <strong class="data">{m.form}{m.form2 ? `…${m.form2}` : ''}</strong>
@@ -496,6 +502,22 @@
     </div>
   {:else}
     <ul class="sentences">
+      {#if linkedPhrase}
+        <li class="example" data-phrase={linkedPhrase.id}>
+          <div class="line">
+            <span class="data big-line">{linkedPhrase.text}</span>
+            <Pronounce
+              item={{
+                key: `phrase-${linkedPhrase.id}`,
+                ipa:
+                  storedIpa(language, linkedPhrase.pronunciations) ||
+                  spellingIpa(language, linkedPhrase.text)
+              }}
+            />
+          </div>
+          <div class="tr">{pick(linkedPhrase.translation)}</div>
+        </li>
+      {/if}
       {#each sentences as s (s.id)}
         <li class="example" data-sentence={s.id}>
           <div class="line">
@@ -511,7 +533,7 @@
           {#if s.source}<div class="faint">{s.source}</div>{/if}
         </li>
       {:else}
-        <li class="hint">{t('dict.noResult', { q: memo.query.trim() })}</li>
+        {#if !linkedPhrase}<li class="hint">{t('dict.noResult', { q: memo.query.trim() })}</li>{/if}
       {/each}
     </ul>
   {/if}

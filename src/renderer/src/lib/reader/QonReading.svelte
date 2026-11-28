@@ -217,6 +217,7 @@
               class="card item"
               data-qon-text={x.key}
               onclick={() => {
+                ui.checkpoint('reading')
                 reading.backTo = null
                 memo.text = x.key
               }}

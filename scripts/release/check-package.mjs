@@ -1,5 +1,6 @@
 /** Read-only release gate. Usage: node scripts/release/check-package.mjs <Resources directory>. */
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, normalize, resolve } from 'node:path'
@@ -18,6 +19,11 @@ const expected = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const manifest = JSON.parse(readFileSync(join(root, 'data/release-data.json'), 'utf8'))
 const asar = createRequire(join(root, 'package.json'))('@electron/asar')
 const archive = join(resources, 'app.asar')
+if (process.argv[3] === 'darwin') {
+  const reader = join(resources, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection')
+  if (!(statSync(reader).mode & 0o111)) throw new Error('Selection reader is not executable')
+  execFileSync('/usr/bin/lipo', [reader, '-verify_arch', 'arm64', 'x86_64'])
+}
 console.log('PASS speech resources', checkSpeechResources(resources))
 console.log('PASS production renderer', checkProductionRenderer(archive, asar))
 console.log(

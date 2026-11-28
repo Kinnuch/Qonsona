@@ -54,6 +54,7 @@ export interface WiktDefinition {
 }
 
 export interface Prefs {
+  selectionShortcut: boolean
   locale: 'zh' | 'en'
   theme: 'system' | 'light' | 'dark'
   activePackId: string | null
@@ -77,6 +78,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
+  selectionShortcut: true,
   locale: 'zh',
   theme: 'system',
   activePackId: 'ja',
@@ -140,16 +142,25 @@ export const platform = {
     remove: () => invoke<NeuralStatus>('neural:remove')
   },
   dictionary: {
+    onSelection: (cb: (query: string) => void): (() => void) => {
+      const remove = window.qstudy?.on('dictionary:selection', (text) => {
+        if (typeof text === 'string' && text) cb(text)
+      })
+      if (window.qstudy) void invoke<void>('dictionary:selectionReady').catch(() => {})
+      return remove ?? (() => {})
+    },
+    shortcutStatus: () =>
+      invoke<{ registered: boolean; access: boolean }>('dictionary:shortcutStatus'),
     daily: (packId: string, date: string) =>
       invoke<DictionaryDaily>('dictionary:daily', packId, date)
   },
   lifecycle: {
     onCloseRequest: (cb: (token?: string) => void): void =>
-      window.qstudy?.on('app:flush-before-close', (token) =>
+      void window.qstudy?.on('app:flush-before-close', (token) =>
         cb(typeof token === 'string' ? token : undefined)
       ),
     onCloseCanceled: (cb: (token: string) => void): void =>
-      window.qstudy?.on('app:close-canceled', (token) => {
+      void window.qstudy?.on('app:close-canceled', (token) => {
         if (typeof token === 'string') cb(token)
       }),
     closeReady: (saved = true, token?: string) => invoke<void>('app:close-ready', saved, token)
@@ -181,9 +192,9 @@ export const platform = {
   installUpdate: (path: string) =>
     invoke<{ ok: boolean; manual?: boolean; error?: string }>('app:installUpdate', path),
   onUpdateProgress: (cb: (p: { received: number; total: number }) => void): void =>
-    window.qstudy?.on('update:progress', (p) => cb(p as { received: number; total: number })),
+    void window.qstudy?.on('update:progress', (p) => cb(p as { received: number; total: number })),
   onUpdateInstallFailure: (cb: (error: string) => void): void =>
-    window.qstudy?.on('update:install-failed', (error) => {
+    void window.qstudy?.on('update:install-failed', (error) => {
       if (typeof error === 'string') cb(error)
     }),
   openDataDir: () => invoke<void>('app:openDataDir'),

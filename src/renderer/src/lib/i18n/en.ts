@@ -932,6 +932,11 @@ export default {
   settings: {
     title: 'Settings',
     interface: 'Interface',
+    selectionShortcut: 'Look up selected webpage text with {key}',
+    selectionConflict:
+      'The system could not register this shortcut. Check shortcut conflicts and permissions, then switch it off and on to retry.',
+    selectionAccess:
+      'Allow Qonsona in macOS System Settings → Privacy & Security → Accessibility to read selected text.',
     locale: 'Interface language',
     theme: 'Light or dark',
     themes: { system: 'Follow system', light: 'Light', dark: 'Dark' },

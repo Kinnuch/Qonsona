@@ -6,6 +6,7 @@ import { platform } from '$lib/platform'
 import { t } from '$lib/i18n/index.svelte'
 import type { Article, ArticleInput, ArticleMeta, NhkStatus } from '$shared/articles'
 import type { JaAnalysis } from '$shared/ja/reader'
+import { navigation } from './navigation.svelte'
 import { ui } from './ui.svelte'
 
 export type RubyMode = 'furigana' | 'romaji' | 'none'
@@ -130,11 +131,14 @@ class ReadingState {
     }
   }
 
-  async open(id: string, from: 'home' | 'course' | null = null): Promise<void> {
+  async open(id: string, from: 'home' | 'course' | null = null, remember = true): Promise<void> {
+    if (remember && this.openId !== id) navigation.remember('reading')
     this.backTo = from
     this.openId = id
     this.grammarFocus = null
-    this.article = await platform.articles.get(id)
+    const article = await platform.articles.get(id)
+    if (this.openId !== id) return
+    this.article = article
     if (!this.article) return
     const cached = this.#cache.get(id)
     this.analysis = cached ?? null

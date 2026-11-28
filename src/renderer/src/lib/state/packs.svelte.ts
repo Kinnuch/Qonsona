@@ -10,6 +10,7 @@ import type { LevelAssignment } from '$lib/packs/qonlang/levels'
 import { hiddenIds, type PackStudy } from '$lib/packs/qonlang/study'
 import { serializeProject } from '$qon/core/serialize'
 import type { StudyPackFile } from '$qon/core/studyPack'
+import { navigation } from './navigation.svelte'
 import { ui } from './ui.svelte'
 
 class Packs {
@@ -42,7 +43,8 @@ class Packs {
     await this.loadProject()
   }
 
-  async activate(id: string): Promise<void> {
+  async activate(id: string | null, remember = true): Promise<void> {
+    if (remember && id !== ui.prefs.activePackId) navigation.remember()
     await ui.setPrefs({ activePackId: id })
     await this.loadProject()
   }
@@ -61,6 +63,7 @@ class Packs {
       platform.readPackFile(pack.id, PACK_FILES.levels),
       platform.readPackFile(pack.id, PACK_FILES.study)
     ])
+    if (pack.id !== this.active?.id) return
     const r = text ? inspectQonlang(text) : null
     this.project = r?.ok ? r.project : null
     this.levels = levels ? (JSON.parse(levels) as LevelAssignment) : null

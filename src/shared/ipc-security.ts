@@ -24,6 +24,8 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'course:load',
   'course:save',
   'dictionary:daily',
+  'dictionary:selectionReady',
+  'dictionary:shortcutStatus',
   'guest-collection:claim',
   'guest-collection:session',
   'ja:analyze',
@@ -121,6 +123,7 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
 ])
 
 export const IPC_EVENT_CHANNELS: ReadonlySet<string> = new Set([
+  'dictionary:selection',
   'app:close-canceled',
   'app:flush-before-close',
   'update:install-failed',

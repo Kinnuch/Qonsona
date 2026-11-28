@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import { openDictionary } from '$lib/dict/open'
+  import { moduleVisible } from '$lib/packs/modules'
   import { ui } from '$lib/state/ui.svelte'
   import { packs } from '$lib/state/packs.svelte'
   import { audio } from '$lib/state/audio.svelte'
@@ -43,6 +45,22 @@
         'info',
         8000
       )
+  })
+
+  $effect(() => {
+    if (!ready) return
+    return platform.dictionary.onSelection((text) => {
+      const pack = packs.active
+      if (!pack || !moduleVisible('dictionary', pack)) {
+        ui.toast(
+          i18n.locale === 'zh'
+            ? '请选择带有词典的学习语言。'
+            : 'Choose a language with a dictionary.'
+        )
+        return
+      }
+      openDictionary(pack.id, text)
+    })
   })
 
   // 换模块、换语言时把前一段学习时间记在原来的头上

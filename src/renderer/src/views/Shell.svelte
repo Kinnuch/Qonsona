@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { ChevronDown, Check } from '@lucide/svelte'
+  import { onMount } from 'svelte'
+  import { navigation } from '$lib/state/navigation.svelte'
+  import { capturePage } from '$lib/state/page-position'
+  import { ArrowLeft, ChevronDown, Check } from '@lucide/svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { packs } from '$lib/state/packs.svelte'
-  import { t, pick } from '$lib/i18n/index.svelte'
+  import { t, pick, i18n } from '$lib/i18n/index.svelte'
   import { SYSTEM_MODULES, moduleVisible, visibleModules } from '$lib/packs/modules'
   import { MODULE_ICONS } from '$lib/ui/icons'
   import type { ModuleId } from '$lib/packs/types'
@@ -33,9 +36,28 @@
   ])
   let switcherOpen = $state(false)
 
+  let main: HTMLElement
+  const backLabel = $derived(i18n.locale === 'zh' ? '返回上一页' : 'Go back')
+  onMount(() =>
+    navigation.attach(
+      () => ui.section,
+      () => capturePage(main)
+    )
+  )
+
+  function back(): void {
+    switcherOpen = false
+    void navigation
+      .back(({ packId, section }) => {
+        const pack = packId ? packs.all.find((p) => p.id === packId) : null
+        return (!packId || !!pack) && moduleVisible(section, pack ?? null)
+      })
+      .catch((error) => ui.toast(String(error), 'error'))
+  }
+
   // 换了语言后当前模块不存在了（比如从日语的「视听」换到人造语言），回到首页
   $effect(() => {
-    if (!moduleVisible(ui.section, packs.active)) ui.go('home')
+    if (!moduleVisible(ui.section, packs.active)) ui.section = 'home'
   })
 
   async function choose(id: string): Promise<void> {
@@ -70,6 +92,16 @@
 
 <div class="shell">
   <nav class="nav">
+    <button
+      class="back-control"
+      data-nav-back
+      aria-label={backLabel}
+      title={backLabel}
+      disabled={!navigation.canGoBack}
+      onclick={back}
+    >
+      <ArrowLeft size={16} strokeWidth={1.8} />{backLabel}
+    </button>
     <div class="switcher">
       <button
         class="current"
@@ -128,7 +160,7 @@
     <CompanionDock />
   </nav>
 
-  <main class="main" data-main-scroll>
+  <main class="main" bind:this={main} data-main-scroll>
     <!-- 页面出错时显示错误卡片，同时打到控制台（冒烟测试靠它发现崩溃） -->
     <svelte:boundary onerror={(e) => console.error(e)}>
       {#key ui.section + '|' + (ui.section === 'collection' || ui.section === 'leaderboards' ? 'account' : (packs.active?.id ?? ''))}
@@ -230,6 +262,27 @@
     background: var(--accent-soft);
     color: var(--accent-text);
     font-weight: 600;
+  }
+  .back-control {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 4px 9px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .back-control:enabled:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  .back-control:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .switcher {
     position: relative;

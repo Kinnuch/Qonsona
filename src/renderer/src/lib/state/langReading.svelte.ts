@@ -12,6 +12,7 @@ import type {
   LangNewsStatus
 } from '$shared/lang/articles'
 import type { LexAnalysis } from '$shared/lang/types'
+import { navigation } from './navigation.svelte'
 import { ui } from './ui.svelte'
 
 export type LangSourceFilter = 'all' | LangArticleSource
@@ -152,10 +153,11 @@ export class LangReadingState {
     }
   }
 
-  async open(id: string, backTo: 'home' | 'course' | null = null): Promise<void> {
+  async open(id: string, backTo: 'home' | 'course' | null = null, remember = true): Promise<void> {
     const code = this.code
     if (!code) return
     const generation = this.#generation
+    if (remember && this.memo.openId !== id) navigation.remember('reading')
     this.memo.openId = id
     this.backTo = backTo
     this.grammarFocus = null
@@ -177,12 +179,16 @@ export class LangReadingState {
     if (this.#current(code, generation) && this.memo.openId === id) this.analysis = r
   }
 
-  back(): void {
-    const to = this.backTo
+  closeArticle(): void {
     this.memo.openId = null
     this.article = null
     this.analysis = null
     this.backTo = null
+  }
+
+  back(): void {
+    const to = this.backTo
+    this.closeArticle()
     if (to === 'home') ui.go('home')
     else if (to === 'course') ui.go('courses')
   }

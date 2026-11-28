@@ -1,9 +1,37 @@
 import { defineConfig } from 'electron-vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'path'
+import { execFileSync } from 'node:child_process'
 
 export default defineConfig({
   main: {
+    plugins:
+      process.platform === 'darwin'
+        ? [
+            {
+              name: 'mac-selection-reader',
+              writeBundle(output) {
+                if (!output.dir) throw new Error('Missing main output directory')
+                execFileSync('/usr/bin/xcrun', [
+                  'clang',
+                  '-fobjc-arc',
+                  '-arch',
+                  'arm64',
+                  '-arch',
+                  'x86_64',
+                  '-mmacosx-version-min=11.0',
+                  '-framework',
+                  'AppKit',
+                  '-framework',
+                  'ApplicationServices',
+                  resolve(__dirname, 'scripts/native/selection-mac.m'),
+                  '-o',
+                  resolve(output.dir, 'qonsona-selection')
+                ])
+              }
+            }
+          ]
+        : [],
     build: {
       rollupOptions: {
         input: {

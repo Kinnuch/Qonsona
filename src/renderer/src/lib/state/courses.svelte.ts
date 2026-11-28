@@ -55,6 +55,7 @@ import {
 import { firstGloss } from '$lib/packs/qonlang/lexicon'
 import { packs } from './packs.svelte'
 import { audio } from './audio.svelte'
+import { navigation } from './navigation.svelte'
 import { ui } from './ui.svelte'
 
 const SAVE_DELAY = 400
@@ -237,11 +238,14 @@ class CoursesState {
   // ── 走到哪一步 ──
 
   open(course: string): void {
+    if (this.view.page !== 'course' || this.view.course !== course) navigation.remember('courses')
     this.#starts.cancel()
     this.view = { page: 'course', course }
   }
 
   openLesson(course: string, lesson: string): void {
+    if (this.view.page !== 'lesson' || this.view.course !== course || this.view.lesson !== lesson)
+      navigation.remember('courses')
     this.#starts.cancel()
     this.view = { page: 'lesson', course, lesson, step: 0 }
   }

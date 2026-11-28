@@ -8,6 +8,7 @@
   import { t, i18n, pick } from '$lib/i18n/index.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { dictState, type DictTab } from './state.svelte'
+  import { navigateDictionary } from './open'
   import { LANGS } from '$shared/lang/registry'
   import type { LangCode, LexExample } from '$shared/lang/types'
   import type { LexEntryView, LexFamilyItem, LexHit, LexSearchResult } from '$shared/lang/views'
@@ -65,30 +66,42 @@
   })
 
   // 查词：输入停下 150 毫秒再查
-  let timer: ReturnType<typeof setTimeout> | undefined
   $effect(() => {
     const q = memo.query
     const tab = memo.tab
+    const linked = memo.linked
     if (!available) return
-    clearTimeout(timer)
-    timer = setTimeout(async () => {
+    let current = true
+    const timer = setTimeout(async () => {
       if (tab === 'words') {
         const r = await platform.lang.search(code, q)
-        if (memo.query !== q) return
+        if (!current || memo.query !== q) return
         result = r
         const ids = r?.hits.map((h) => String(h.id)) ?? []
-        if (!memo.selected || !ids.includes(memo.selected)) memo.selected = ids[0] ?? null
+        if (memo.selected && ids.includes(memo.selected)) return
+        // A saved homograph may fall beyond the query result limit.
+        if (linked?.query === q && memo.selected === linked.id) {
+          const exact = await platform.lang.entry(code, Number(linked.id))
+          if (!current || memo.selected !== linked.id || exact) return
+        }
+        if (memo.selected !== (ids[0] ?? null)) memo.inflection = false
+        memo.selected = ids[0] ?? null
       } else if (tab === 'sentences') {
-        examples = q.trim() ? await platform.lang.examples(code, q) : []
+        const found = q.trim() ? await platform.lang.examples(code, q) : []
+        if (current) examples = found
       } else if (tab === 'characters') {
-        members = q.trim() ? await platform.lang.family(code, q) : []
+        const found = q.trim() ? await platform.lang.family(code, q) : []
+        if (current) members = found
       }
     }, 150)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   })
 
   $effect(() => {
     const id = memo.selected
-    memo.inflection = false
     if (!available || !id) {
       entry = null
       return
@@ -103,16 +116,13 @@
   const shown = (x: { w: string; d?: string }): string => x.d || x.w
 
   function lookup(text: string): void {
-    memo.query = text
-    memo.tab = 'words'
+    navigateDictionary(memo, { query: text, tab: 'words' })
     dictState.remember(code, text)
   }
 
   /** 词族里点一个词：到「词汇」页签看这个词条 */
   function openMember(m: LexFamilyItem): void {
-    memo.tab = 'words'
-    memo.query = m.w
-    memo.selected = String(m.id)
+    navigateDictionary(memo, { tab: 'words', query: m.w, selected: String(m.id) })
   }
   /** 词族按变形类别（阿拉伯语的派生式）分组，没有类别的按词性 */
   const memberGroups = $derived.by(() => {
@@ -235,17 +245,18 @@
     entry ? [entry.w, ...(entry.d ? [entry.d] : []), ...entry.forms.map((f) => f.form)] : []
   )
   function onword(word: DailyWord): void {
-    lookup(word.card.front)
-    memo.selected = String(word.entryId ?? word.id)
+    navigateDictionary(memo, {
+      query: word.card.front,
+      selected: String(word.entryId ?? word.id),
+      tab: 'words'
+    })
+    dictState.remember(code, word.card.front)
   }
   function onsentence(sentence: DailySentence): void {
-    memo.query = sentence.text
-    memo.tab = 'sentences'
+    navigateDictionary(memo, { query: sentence.text, tab: 'sentences' })
   }
   function ongrammar(grammar: DailyGrammar): void {
-    memo.query = ''
-    memo.grammar = grammar.id
-    memo.tab = 'grammar'
+    navigateDictionary(memo, { query: '', grammar: grammar.id, tab: 'grammar' })
   }
   function oncourse(grammar: DailyGrammar): void {
     if (grammar.lessonId) {
@@ -324,7 +335,7 @@
           aria-selected={memo.tab === tab}
           class:on={memo.tab === tab}
           data-dict-tab={tab}
-          onclick={() => (memo.tab = tab)}>{tabLabel(tab)}</button
+          onclick={() => navigateDictionary(memo, { tab })}>{tabLabel(tab)}</button
         >
       {/each}
     </div>
@@ -357,7 +368,7 @@
               class="hit"
               class:on={String(h.id) === memo.selected}
               data-hit={h.id}
-              onclick={() => (memo.selected = String(h.id))}
+              onclick={() => navigateDictionary(memo, { selected: String(h.id) })}
             >
               <span class="row">
                 <strong {lang} {dir}>{shown(h)}</strong>
@@ -404,7 +415,7 @@
               class="btn small"
               data-inflection-toggle
               aria-expanded={memo.inflection}
-              onclick={() => (memo.inflection = !memo.inflection)}
+              onclick={() => navigateDictionary(memo, { inflection: !memo.inflection })}
               >{memo.inflection ? t('dict.hideInflection') : t('dict.inflection')}</button
             >
             <span class="head-grow"></span>

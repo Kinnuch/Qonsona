@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 · 2026-11-28
+
+- Select a word on a web page and press Ctrl+B (⌘B on macOS) to look it up in the active language. The shortcut is enabled by default and can be turned off in Settings.
+- Click a word in the notebook to open its dictionary entry. Use Back in the sidebar to return to the previous view and resume where you left off.
+
 ## 0.4.5 · 2026-10-25
 
 - Fix transparent collection transaction confirmations. Support purchases, companion redemptions and discovery confirmations use an independent opaque theme surface, border and shadow so underlying cards and text cannot show through. Keep light and dark themes readable across narrow windows and long descriptions, preserving cancellation, confirmation and transaction validation.

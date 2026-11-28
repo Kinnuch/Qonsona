@@ -1,6 +1,9 @@
 import {
   app,
   shell,
+  clipboard,
+  globalShortcut,
+  systemPreferences,
   BrowserWindow,
   ipcMain,
   dialog,
@@ -35,7 +38,13 @@ import { registerArticleQuizIpc } from './article-quiz'
 import { articleMutationKey, pendingWrites } from './pending-writes'
 import { applyPendingTransfer, registerTransferIpc, setTransferResult } from './transfer'
 import { registerAccountIpc } from './account'
-import { guardIpcHandlers, rendererEntryUrl, secureRendererContents } from './renderer-security'
+import {
+  guardIpcHandlers,
+  rendererEntryUrl,
+  secureRendererContents,
+  trustedRendererUrl
+} from './renderer-security'
+import { SelectionShortcut, readSelectedText } from './selection-shortcut'
 import { AUDIO_EXT as MEDIA_AUDIO, SUBTITLE_EXT, VIDEO_EXT, type MediaPatch } from '../shared/media'
 import { analysisLevel, cleanAozora, type ArticleInput, type NhkStatus } from '../shared/articles'
 import type { JaAnalysis } from '../shared/ja/reader'
@@ -69,6 +78,7 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
 }
 
 interface Prefs {
+  selectionShortcut: boolean
   locale: 'zh' | 'en'
   theme: 'system' | 'light' | 'dark'
   /** 正在学的语言（学习包 id）；null 表示还没选 */
@@ -92,6 +102,7 @@ interface Prefs {
   skippedVersion: string
 }
 const DEFAULT_PREFS: Prefs = {
+  selectionShortcut: true,
   locale: 'zh',
   theme: 'system',
   activePackId: 'ja',
@@ -226,11 +237,51 @@ function readWindowState(): WindowState {
 
 /** 主窗口（下载更新时往它推进度） */
 let mainWindow: BrowserWindow | null = null
+let selectionReady = false
+let pendingSelection = ''
 const rendererEntry = rendererEntryUrl(
   pathToFileURL(join(__dirname, '../renderer/index.html')).href,
   is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 )
 guardIpcHandlers(ipcMain, () => mainWindow?.webContents ?? null, rendererEntry)
+
+function deliverSelection(): void {
+  const win = mainWindow
+  if (
+    !pendingSelection ||
+    !selectionReady ||
+    !win ||
+    win.isDestroyed() ||
+    win.webContents.isDestroyed() ||
+    !trustedRendererUrl(win.webContents.getURL(), rendererEntry)
+  )
+    return
+  const query = pendingSelection
+  pendingSelection = ''
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+  win.webContents.send('dictionary:selection', query)
+}
+
+const selectionShortcut = new SelectionShortcut(
+  globalShortcut,
+  async () => {
+    if (mainWindow?.isFocused()) return ''
+    if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(true))
+      return ''
+    const helper = app.isPackaged
+      ? join(process.resourcesPath, 'app.asar.unpacked', 'out', 'main', 'qonsona-selection')
+      : join(__dirname, 'qonsona-selection')
+    return readSelectedText(process.platform, helper, () => clipboard.readText('selection'))
+  },
+  (query) => {
+    if (mainWindow && waitingToClose.has(mainWindow)) return
+    pendingSelection = query
+    if (!mainWindow) createWindow()
+    deliverSelection()
+  }
+)
 const readyToClose = new WeakSet<BrowserWindow>()
 const waitingToClose = new WeakSet<BrowserWindow>()
 const finishingClose = new WeakSet<BrowserWindow>()
@@ -280,9 +331,17 @@ function createWindow(): void {
   })
 
   mainWindow = win
+  selectionReady = false
+  win.webContents.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) selectionReady = false
+  })
   win.on('closed', () => {
     updateShutdown.cancel(win, new Error('The window closed before the update was ready.'))
-    if (mainWindow === win) mainWindow = null
+    if (mainWindow === win) {
+      mainWindow = null
+      selectionReady = false
+      pendingSelection = ''
+    }
   })
   win.webContents.on('render-process-gone', () =>
     updateShutdown.cancel(
@@ -405,10 +464,24 @@ ipcMain.handle('app:openDataDir', async () => {
 
 ipcMain.handle('prefs:get', () => readPrefs())
 
+ipcMain.handle('dictionary:selectionReady', () => {
+  selectionReady = true
+  deliverSelection()
+})
+
+ipcMain.handle('dictionary:shortcutStatus', () => ({
+  registered: selectionShortcut.registered,
+  access: process.platform !== 'darwin' || systemPreferences.isTrustedAccessibilityClient(false)
+}))
+
 ipcMain.handle('prefs:set', async (_e, patch: Partial<Prefs>) => {
   const next = normalizeSpeechPrefs({ ...readPrefs(), ...patch })
   await fs.mkdir(userData(), { recursive: true })
   await fs.writeFile(prefsFile(), JSON.stringify(next, null, 2))
+  if ('selectionShortcut' in patch) {
+    if (!next.selectionShortcut) pendingSelection = ''
+    selectionShortcut.configure(next.selectionShortcut === true)
+  }
   return next
 })
 
@@ -962,6 +1035,7 @@ app.whenReady().then(async () => {
   })
 
   createWindow()
+  selectionShortcut.configure(readPrefs().selectionShortcut === true)
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -973,6 +1047,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  selectionShortcut.configure(false)
   analysisClient.dispose()
   speech.dispose()
   jaDict?.close()
